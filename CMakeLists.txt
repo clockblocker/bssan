@@ -144,6 +144,7 @@ add_library(bssan_analysis STATIC
     src/analysis/attribution.cpp
     src/analysis/clang_stats.cpp
     src/analysis/trace_analyzer.cpp
+    src/analysis/opt_remarks.cpp
     src/analysis/statistics.cpp
     src/analysis/elf_diff.cpp
     src/analysis/ninja_build.cpp
@@ -259,6 +260,7 @@ if (BSSAN_BUILD_TESTS)
 
     # Full vertical-slice & reliability tests (LLVM + reflect-cpp JSON)
     bssan_add_test(test_trace tests/test_trace.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
+    bssan_add_test(test_opt_remarks tests/test_opt_remarks.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
     bssan_add_test(test_llvm_object tests/test_llvm_object.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
     bssan_add_test(test_ninja_build tests/test_ninja_build.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_duplication tests/test_duplication.cpp bssan_core bssan_analysis bssan_llvm bssan_io)

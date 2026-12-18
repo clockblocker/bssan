@@ -2,6 +2,7 @@
 
 #include "bssan/analysis/attribution.hpp"
 #include "bssan/analysis/elf_diff.hpp"
+#include "bssan/analysis/opt_remarks.hpp"
 #include "bssan/analysis/trace_analyzer.hpp"
 #include "bssan/core/file_io.hpp"
 #include "bssan/core/process.hpp"
@@ -41,12 +42,16 @@ void print_trace_usage() {
         "  --granularity US       -ftime-trace-granularity in microseconds (default: 10)\n"
         "  --timeout SEC          Per-command process-group timeout (default: 120)\n"
         "  --save-trace PATH      Keep generated -ftime-trace JSON at PATH\n"
+        "  --opt-remarks PATH|auto Join LLVM -fsave-optimization-record .opt.yaml (use 'auto' in .cpp mode)\n"
+        "  --object PATH          Optional .o object file to join ELF symbol bytes in trace.json mode\n"
         "  --no-color             Accepted for CLI compatibility\n";
 }
 
 TraceReport analyze_json_file(const std::filesystem::path& path,
                               std::size_t top_n,
-                              bool all_families) {
+                              bool all_families,
+                              const std::optional<std::filesystem::path>& opt_remarks_path = std::nullopt,
+                              const std::optional<std::filesystem::path>& object_path = std::nullopt) {
     std::error_code ec;
     const auto abs_path = std::filesystem::weakly_canonical(path, ec);
     const std::string input_str = ec ? path.string() : abs_path.string();
@@ -74,7 +79,28 @@ TraceReport analyze_json_file(const std::filesystem::path& path,
         rep.error = "Expected a Clang JSON trace with non-empty traceEvents: " + input_str;
         return rep;
     }
-    rep.smells = analyze_pass3_smells(&rep.trace);
+    RawObjectInspection raw_obj;
+    const RawObjectInspection* obj_ptr = nullptr;
+    if (object_path.has_value()) {
+        raw_obj = inspect_object_file_llvm(*object_path);
+        if (raw_obj.ok) {
+            obj_ptr = &raw_obj;
+            rep.object = summarize_object_inspection(raw_obj, std::min<std::size_t>(top_n, 10), all_families);
+        }
+    }
+    if (opt_remarks_path.has_value()) {
+        std::string ytext, yerr;
+        if (!read_file_to_string(*opt_remarks_path, ytext, yerr)) {
+            rep.ok = false;
+            rep.error = "failed to read --opt-remarks " + opt_remarks_path->string() + ": " + yerr;
+            return rep;
+        }
+        auto dem = [](std::string_view s) { return demangle_symbol(s); };
+        auto recs = parse_opt_remarks_yaml(ytext, dem);
+        rep.opt_remarks = analyze_and_join_opt_remarks(
+            recs, opt_remarks_path->string(), &doc, obj_ptr, dem, static_cast<int>(std::max<std::size_t>(top_n, 25)));
+    }
+    rep.smells = analyze_pass3_smells(&rep.trace, obj_ptr ? &rep.object : nullptr, nullptr);
     return rep;
 }
 
@@ -89,7 +115,8 @@ TraceReport compile_and_trace_tu(const std::filesystem::path& tu_path,
                                  std::size_t top_n,
                                  bool all_families,
                                  double timeout_s,
-                                 const std::optional<std::filesystem::path>& save_trace) {
+                                 const std::optional<std::filesystem::path>& save_trace,
+                                 const std::optional<std::string>& opt_remarks_arg = std::nullopt) {
     std::error_code ec;
     const auto tu_abs = std::filesystem::weakly_canonical(tu_path, ec);
     const auto tu_p = ec ? tu_path : tu_abs;
@@ -117,6 +144,8 @@ TraceReport compile_and_trace_tu(const std::filesystem::path& tu_path,
 
     const auto obj_path = tmp_dir / "out.o";
     const auto trace_path = save_trace.has_value() ? *save_trace : (tmp_dir / "trace.json");
+    const auto auto_remarks_path = tmp_dir / "out.opt.yaml";
+    const bool emit_auto_remarks = opt_remarks_arg.has_value() && *opt_remarks_arg == "auto";
     if (save_trace.has_value() && trace_path.has_parent_path()) {
         std::filesystem::create_directories(trace_path.parent_path(), ec);
     }
@@ -132,6 +161,10 @@ TraceReport compile_and_trace_tu(const std::filesystem::path& tu_path,
     cmd.push_back("-print-stats");
     cmd.push_back("-ftime-trace=" + trace_path.string());
     cmd.push_back("-ftime-trace-granularity=" + std::to_string(granularity));
+    if (emit_auto_remarks) {
+        cmd.push_back("-fsave-optimization-record=yaml");
+        cmd.push_back("-foptimization-record-file=" + auto_remarks_path.string());
+    }
     cmd.push_back("-c");
     cmd.push_back(tu_p.string());
     cmd.push_back("-o");
@@ -167,6 +200,17 @@ TraceReport compile_and_trace_tu(const std::filesystem::path& tu_path,
     if (raw_obj.ok) {
         rep.object = summarize_object_inspection(raw_obj, std::min<std::size_t>(top_n, 10), all_families);
     }
+    if (opt_remarks_arg.has_value()) {
+        const std::filesystem::path rpath = emit_auto_remarks ? auto_remarks_path : std::filesystem::path(*opt_remarks_arg);
+        std::string ytext, yerr;
+        if (read_file_to_string(rpath, ytext, yerr)) {
+            auto dem = [](std::string_view s) { return demangle_symbol(s); };
+            auto recs = parse_opt_remarks_yaml(ytext, dem);
+            rep.opt_remarks = analyze_and_join_opt_remarks(
+                recs, rpath.string(), &doc, raw_obj.ok ? &raw_obj : nullptr, dem,
+                static_cast<int>(std::max<std::size_t>(top_n, 25)));
+        }
+    }
     rep.smells = analyze_pass3_smells(&rep.trace, &rep.object, &rep.ast_stats);
     rep.ok = true;
     return rep;
@@ -180,6 +224,8 @@ int run_trace_cmd(const std::vector<std::string>& args) {
     std::optional<std::string> cdb_arg;
     std::optional<std::string> json_out;
     std::optional<std::filesystem::path> save_trace;
+    std::optional<std::string> opt_remarks_arg;
+    std::optional<std::filesystem::path> object_arg;
     std::string clang = "clang++";
     std::string std_ver = "c++20";
     std::string opt_flag = "-O2";
@@ -248,6 +294,14 @@ int run_trace_cmd(const std::vector<std::string>& args) {
             timeout_s = std::stod(next("--timeout"));
         } else if (a == "--save-trace") {
             save_trace = next("--save-trace");
+        } else if (a == "--opt-remarks") {
+            opt_remarks_arg = next("--opt-remarks");
+        } else if (a.starts_with("--opt-remarks=")) {
+            opt_remarks_arg = a.substr(14);
+        } else if (a == "--object") {
+            object_arg = next("--object");
+        } else if (a.starts_with("--object=")) {
+            object_arg = a.substr(9);
         } else if (a == "-" && input_arg.empty()) {
             input_arg = "-";
         } else if (a.starts_with("-")) {
@@ -358,14 +412,17 @@ int run_trace_cmd(const std::vector<std::string>& args) {
 
     TraceReport result;
     if (is_json) {
-        result = analyze_json_file(in_path, parse_top, true);
+        std::optional<std::filesystem::path> rpath;
+        if (opt_remarks_arg.has_value() && *opt_remarks_arg != "auto") rpath = *opt_remarks_arg;
+        result = analyze_json_file(in_path, parse_top, true, rpath, object_arg);
     } else {
         if (!find_executable(clang).has_value()) {
             std::cerr << "error: compiler '" << clang << "' not found on PATH\n";
             return 2;
         }
         result = compile_and_trace_tu(in_path, clang, std_ver, opt_flag, includes, defines,
-                                      extra_flags, granularity, parse_top, true, timeout_s, save_trace);
+                                      extra_flags, granularity, parse_top, true, timeout_s, save_trace,
+                                      opt_remarks_arg);
     }
 
     std::optional<TraceReport> before_res;

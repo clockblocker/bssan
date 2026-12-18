@@ -158,6 +158,7 @@ struct WireTraceReport {
     std::vector<WirePass3Smell> smells;
     rfl::Omittable<WireFamilyDiffs> family_diffs;
     rfl::Omittable<std::vector<WireAttributionRow>> family_attribution;
+    rfl::Omittable<OptRemarksSummary> opt_remarks;
 };
 
 WireFamilyDiffRow to_wire_diff_row(const FamilyDiffRow& r) {
@@ -313,6 +314,9 @@ std::string write_trace_report_json(const TraceReport& rep, bool pretty) {
     }
     if (rep.family_attribution.has_value()) {
         w.family_attribution = to_wire_attr_rows(*rep.family_attribution);
+    }
+    if (rep.opt_remarks.has_value()) {
+        w.opt_remarks = *rep.opt_remarks;
     }
 
     const rfl::json::WriteFlag flags = pretty

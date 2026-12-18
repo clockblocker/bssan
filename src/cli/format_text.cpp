@@ -1,5 +1,6 @@
 #include "cli_commands.hpp"
 
+#include "bssan/analysis/opt_remarks.hpp"
 #include "bssan/analysis/trace_analyzer.hpp"
 #include "bssan/core/string_utils.hpp"
 #include "bssan/model/object_types.hpp"
@@ -155,6 +156,10 @@ std::string format_trace_report(const TraceReport& rep, std::size_t top_n, bool 
         }
     } else {
         os << "\nPass 3 Smells: none detected.\n";
+    }
+
+    if (rep.opt_remarks.has_value()) {
+        os << format_opt_remarks_section(*rep.opt_remarks, markdown, static_cast<int>(top_n));
     }
 
     return os.str();

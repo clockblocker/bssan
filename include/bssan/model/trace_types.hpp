@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "bssan/model/object_types.hpp"
+#include "bssan/model/opt_remarks_types.hpp"
 #include "bssan/model/process_types.hpp"
 
 namespace bssan {
@@ -271,6 +272,7 @@ struct TraceReport {
     std::vector<Pass3Smell> smells;
     std::optional<std::vector<AttributionRow>> family_attribution;
     std::optional<FamilyDiffs> family_diffs;
+    std::optional<OptRemarksSummary> opt_remarks;
     // Optional baseline report when `--vs` is used.
     std::optional<std::string> before_label;
     std::optional<TraceAnalysis> before_trace;
