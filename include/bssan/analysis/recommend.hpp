@@ -14,6 +14,9 @@ struct RecommendOptions {
     std::optional<std::string> compiler;
     StatThresholds thresholds;
     int top_n = 10;
+    std::optional<RuntimeProfileSummary> runtime_profile;
+    double hot_threshold_pct = 5.0;
+    double cold_threshold_pct = 0.5;
 };
 
 // Generate ranked evidence-backed recommendations from any mix of parsed BSSan artifacts.

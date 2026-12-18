@@ -59,6 +59,7 @@ struct WireRegressionReport {
     std::optional<StochasticCrossRun> cross_run;
     std::optional<ReportRebuildSummary> incremental_rebuild;
     std::optional<ReportDupSummary> duplication;
+    std::optional<RuntimeGateSummary> runtime_gate;
     std::vector<WireRecommendation> recommendations;
     std::vector<ReportError> errors;
 };
@@ -141,6 +142,7 @@ std::string write_regression_report_json(const RegressionReport& report, bool pr
     w.cross_run = report.cross_run;
     w.incremental_rebuild = report.incremental_rebuild;
     w.duplication = report.duplication;
+    w.runtime_gate = report.runtime_gate;
     w.recommendations.reserve(report.recommendations.size());
     for (const auto& r : report.recommendations) {
         w.recommendations.push_back(detail_report_io::to_wire_rec(r));

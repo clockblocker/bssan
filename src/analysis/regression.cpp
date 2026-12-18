@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "bssan/analysis/recommend.hpp"
+#include "bssan/analysis/runtime_profile.hpp"
 #include "bssan/analysis/statistics.hpp"
 #include "bssan/build_info.hpp"
 #include "bssan/core/string_utils.hpp"
@@ -115,6 +116,7 @@ ReportDecision evaluate_decision(
     const MatrixConfidenceReport* matrix_analysis,
     const RebuildReport* rebuild_doc,
     const DiffArtifactSummary* diff_doc,
+    const RuntimeGateSummary* runtime_gate,
     const std::vector<ReportError>& errors,
     const RegressionReportOptions& opts) {
     ReportDecision dec;
@@ -311,6 +313,35 @@ ReportDecision evaluate_decision(
                             fmt_signed_fixed(ts->delta_pct.value_or(0.0), 2) + "%.",
                     });
                 }
+            }
+        }
+    }
+
+    // Runtime ABBA regression gate (blocks acceptance even when compile time/size improved)
+    if (runtime_gate != nullptr) {
+        for (const auto& bm : runtime_gate->benchmarks) {
+            if (bm.regressed) {
+                has_regression = true;
+                dec.reasons.push_back({
+                    "runtime_regression",
+                    "blocking",
+                    "runtime",
+                    bm.name,
+                    "Runtime benchmark `" + bm.name + "` regressed by " +
+                        fmt_signed_fixed(bm.delta_median_pct.value_or(0.0), 2) +
+                        "% (confident, limit +" + fmt_fixed(opts.max_runtime_regression_pct, 1) + "%).",
+                });
+            } else if (bm.inconclusive) {
+                has_inconclusive = true;
+                dec.reasons.push_back({
+                    "runtime_inconclusive",
+                    "warning",
+                    "runtime",
+                    bm.name,
+                    "Runtime benchmark `" + bm.name + "` (" +
+                        fmt_opt_pct(bm.delta_median_pct, 2) + "%) is inconclusive (" + bm.sub_status +
+                        ", n=" + std::to_string(bm.n_base) + "); remeasure before accepting.",
+                });
             }
         }
     }
@@ -542,8 +573,17 @@ RegressionReport build_regression_report(
         });
     }
 
+    std::optional<RuntimeGateSummary> runtime_gate;
+    if (opts.runtime_ab.has_value()) {
+        runtime_gate = evaluate_runtime_ab_gate(
+            *opts.runtime_ab, opts.thresholds, opts.max_runtime_regression_pct);
+    }
+
     rep.decision = evaluate_decision(matrix_analysis ? &(*matrix_analysis) : nullptr,
-                                     reb_doc, diff_doc, err_list, opts);
+                                     reb_doc, diff_doc,
+                                     runtime_gate ? &(*runtime_gate) : nullptr,
+                                     err_list, opts);
+    rep.runtime_gate = std::move(runtime_gate);
 
     RecommendOptions ropts;
     ropts.base_variant = opts.base_variant;

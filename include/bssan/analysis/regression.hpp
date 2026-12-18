@@ -18,6 +18,8 @@ struct RegressionReportOptions {
     bool forbid_unexpected_rebuilds = true;
     bool allow_inconclusive = false;
     int top_recommendations = 8;
+    std::optional<RuntimeAbInput> runtime_ab;
+    double max_runtime_regression_pct = 2.0;
 };
 
 // Build versioned machine-readable regression report (`schema_version = 1`, `report_schema_version = "1.0"`).

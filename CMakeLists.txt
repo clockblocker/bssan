@@ -152,6 +152,7 @@ add_library(bssan_analysis STATIC
     src/analysis/link_audit.cpp
     src/analysis/rebuild.cpp
     src/analysis/churn.cpp
+    src/analysis/runtime_profile.cpp
     src/analysis/recommend.cpp
     src/analysis/regression.cpp
     src/analysis/diff_engine.cpp
@@ -174,6 +175,7 @@ add_library(bssan_io STATIC
     src/io/link_json.cpp
     src/io/rebuild_json.cpp
     src/io/churn_json.cpp
+    src/io/runtime_json.cpp
     src/io/artifact_loader.cpp
     src/io/report_json.cpp
     src/io/diff_json.cpp
@@ -268,6 +270,7 @@ if (BSSAN_BUILD_TESTS)
     bssan_add_test(test_rebuild tests/test_rebuild.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_churn tests/test_churn.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_report_and_advise tests/test_report_and_advise.cpp bssan_core bssan_analysis bssan_io)
+    bssan_add_test(test_runtime_gate tests/test_runtime_gate.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_diff tests/test_diff.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_matrix tests/test_matrix.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
     bssan_add_test(test_scan_and_whatif tests/test_scan_and_whatif.cpp bssan_core bssan_analysis bssan_llvm bssan_io)

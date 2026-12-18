@@ -4,6 +4,7 @@
 #include "bssan/core/file_io.hpp"
 #include "bssan/core/string_utils.hpp"
 #include "bssan/io/report_json.hpp"
+#include "bssan/io/runtime_json.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -19,6 +20,7 @@ int run_report_cmd(const std::vector<std::string>& args) {
     std::optional<std::string> dup_path;
     std::optional<std::string> trace_path;
     std::optional<std::string> diff_path;
+    std::optional<std::string> runtime_ab_path;
     std::vector<std::string> extra_paths;
     RegressionReportOptions opts;
     std::optional<std::string> json_out;
@@ -43,6 +45,8 @@ int run_report_cmd(const std::vector<std::string>& args) {
                 "  --dup PATH                    Include `bssan dup --json` file\n"
                 "  --trace PATH                  Include `bssan trace --json` file\n"
                 "  --diff PATH                   Include `bssan diff --json` file\n"
+                "  --runtime-ab PATH             Gate candidate on structured ABBA runtime benchmark JSON\n"
+                "  --max-runtime-regression-pct F Max runtime latency regression % (default: 2.0)\n"
                 "  --artifact PATH               Additional BSSan JSON artifact (repeatable)\n"
                 "  --base LABEL                  Baseline variant label\n"
                 "  --cand LABEL                  Candidate variant label\n"
@@ -68,6 +72,10 @@ int run_report_cmd(const std::vector<std::string>& args) {
             trace_path = next("--trace");
         } else if (a == "--diff") {
             diff_path = next("--diff");
+        } else if (a == "--runtime-ab") {
+            runtime_ab_path = next("--runtime-ab");
+        } else if (a == "--max-runtime-regression-pct") {
+            opts.max_runtime_regression_pct = std::stod(next("--max-runtime-regression-pct"));
         } else if (a == "--artifact") {
             extra_paths.push_back(next("--artifact"));
         } else if (a == "--base") {
@@ -136,6 +144,16 @@ int run_report_cmd(const std::vector<std::string>& args) {
     auto dup_item = load_opt(dup_path);
     auto trace_item = load_opt(trace_path);
     auto diff_item = load_opt(diff_path);
+    if (runtime_ab_path.has_value()) {
+        RuntimeAbInput rab;
+        std::string rerr;
+        if (load_runtime_ab_json_file(*runtime_ab_path, rab, rerr)) {
+            opts.runtime_ab = std::move(rab);
+        } else {
+            errors.push_back({"runtime_ab_load_error", rerr, *runtime_ab_path});
+        }
+    }
+
     std::vector<ParsedArtifact> extra_items;
     for (const auto& p : extra_paths) {
         ReportError err;

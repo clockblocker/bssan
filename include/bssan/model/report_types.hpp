@@ -10,6 +10,7 @@
 #include "bssan/model/churn_types.hpp"
 #include "bssan/model/dup_types.hpp"
 #include "bssan/model/rebuild_types.hpp"
+#include "bssan/model/runtime_types.hpp"
 #include "bssan/model/stats_types.hpp"
 #include "bssan/model/trace_types.hpp"
 
@@ -251,6 +252,7 @@ struct RegressionReport {
     std::optional<StochasticCrossRun> cross_run;
     std::optional<ReportRebuildSummary> incremental_rebuild;
     std::optional<ReportDupSummary> duplication;
+    std::optional<RuntimeGateSummary> runtime_gate;
     std::vector<Recommendation> recommendations;
     std::vector<ReportError> errors;
 };

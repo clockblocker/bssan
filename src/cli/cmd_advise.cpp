@@ -1,6 +1,7 @@
 #include "cli_commands.hpp"
 
 #include "bssan/analysis/recommend.hpp"
+#include "bssan/analysis/runtime_profile.hpp"
 #include "bssan/core/file_io.hpp"
 #include "bssan/core/string_utils.hpp"
 #include "bssan/io/report_json.hpp"
@@ -15,6 +16,7 @@ namespace bssan::cli {
 
 int run_advise_cmd(const std::vector<std::string>& args) {
     std::vector<std::string> inputs;
+    std::optional<std::string> runtime_profile_path;
     RecommendOptions opts;
     std::optional<std::string> json_out;
     bool markdown = false;
@@ -35,8 +37,11 @@ int run_advise_cmd(const std::vector<std::string>& args) {
                 "  --base LABEL      Baseline variant label for matrix inputs\n"
                 "  --cand LABEL      Candidate variant label for matrix inputs\n"
                 "  --compiler COMP   Compiler column for matrix inputs\n"
-                "  --top N           Maximum recommendations to emit (default: 10)\n"
-                "  --json PATH|-     Write JSON report to PATH or '-' for stdout\n"
+                "  --top N                  Maximum recommendations to emit (default: 10)\n"
+                "  --runtime-profile PATH   Folded/perf runtime profile to prioritize cold extraction & protect hot paths\n"
+                "  --hot-pct F              Hot-path sample threshold % (default: 5.0)\n"
+                "  --cold-pct F             Cold-path sample threshold % (default: 0.5)\n"
+                "  --json PATH|-            Write JSON report to PATH or '-' for stdout\n"
                 "  --markdown        Emit Markdown recommendations\n";
             return 0;
         } else if (a == "--base") {
@@ -47,6 +52,12 @@ int run_advise_cmd(const std::vector<std::string>& args) {
             opts.compiler = next("--compiler");
         } else if (a == "--top") {
             opts.top_n = std::stoi(next("--top"));
+        } else if (a == "--runtime-profile") {
+            runtime_profile_path = next("--runtime-profile");
+        } else if (a == "--hot-pct") {
+            opts.hot_threshold_pct = std::stod(next("--hot-pct"));
+        } else if (a == "--cold-pct") {
+            opts.cold_threshold_pct = std::stod(next("--cold-pct"));
         } else if (a == "--json") {
             json_out = next("--json");
         } else if (a == "--markdown") {
@@ -76,6 +87,15 @@ int run_advise_cmd(const std::vector<std::string>& args) {
             return 2;
         }
         loaded.push_back(std::move(*art));
+    }
+
+    if (runtime_profile_path.has_value()) {
+        std::string rtext, rerr;
+        if (!read_file_to_string(*runtime_profile_path, rtext, rerr)) {
+            std::cerr << "error: failed to read --runtime-profile " << *runtime_profile_path << ": " << rerr << "\n";
+            return 2;
+        }
+        opts.runtime_profile = parse_runtime_profile(rtext, *runtime_profile_path);
     }
 
     const auto rep = generate_recommendations(loaded, nullptr, opts);

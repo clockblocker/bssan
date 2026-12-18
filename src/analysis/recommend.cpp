@@ -8,6 +8,7 @@
 #include <sstream>
 #include <unordered_set>
 
+#include "bssan/analysis/runtime_profile.hpp"
 #include "bssan/analysis/statistics.hpp"
 #include "bssan/core/string_utils.hpp"
 
@@ -973,6 +974,85 @@ AdviseReport generate_recommendations(
         auto ma = analyze_matrix_confidence(matrix_docs, opts.base_variant, opts.cand_variant,
                                             opts.compiler, opts.thresholds);
         recs_from_matrix_analysis(ma, m_lbl, recs);
+    }
+
+    if (opts.runtime_profile.has_value()) {
+        auto corr = correlate_runtime_with_compile(
+            *opts.runtime_profile, artifacts, opts.hot_threshold_pct, opts.cold_threshold_pct);
+        std::vector<ColdHotCorrelationRow> cold_rows;
+        std::vector<ColdHotCorrelationRow> hot_rows;
+        for (const auto& r : corr) {
+            if (r.classification == "cold") cold_rows.push_back(r);
+            else if (r.classification == "hot") hot_rows.push_back(r);
+        }
+        if (!cold_rows.empty()) {
+            const auto& top_cold = cold_rows[0];
+            RecommendationTargets t;
+            for (std::size_t i = 0; i < cold_rows.size() && i < 5; ++i) {
+                t.symbols.push_back(cold_rows[i].symbol);
+                if (!cold_rows[i].family.empty()) t.families.push_back(cold_rows[i].family);
+            }
+            std::vector<MeasuredObservation> obs;
+            obs.push_back(make_num_obs(opts.runtime_profile->source_path, "runtime_inclusive_pct",
+                                       top_cold.runtime_inclusive_pct, "%",
+                                       "cold symbol `" + shorten(top_cold.symbol, 64) + "` (<" +
+                                           fmt_fixed(opts.cold_threshold_pct, 1) + "% runtime samples)"));
+            if (top_cold.compile_ms.has_value()) {
+                obs.push_back(make_num_obs("compile_artifact", "compile_ms", *top_cold.compile_ms, "ms",
+                                           "high compile cost on cold path"));
+            }
+            if (top_cold.elf_bytes.has_value()) {
+                obs.push_back(make_num_obs("compile_artifact", "elf_bytes",
+                                           static_cast<double>(*top_cold.elf_bytes), "bytes",
+                                           "emitted ELF bytes on cold path"));
+            }
+            recs.push_back(make_recommendation(
+                "rec:cold-code-extract",
+                "cold_code_extraction",
+                "Outline / extract cold high-compile-cost symbol `" + shorten(top_cold.symbol, 52) +
+                    "` (" + fmt_fixed(top_cold.runtime_inclusive_pct, 2) + "% runtime samples)",
+                std::min(95.0, 62.0 + std::min(30.0, top_cold.score * 0.05)),
+                "high",
+                "Joined runtime sample profile with compile-time / ELF cost artifacts.",
+                std::move(t),
+                std::move(obs),
+                "Extracting cold error-handling, formatting, or schema-generation logic into non-inline "
+                "`.cpp` helpers or explicit instantiations reduces compile time and binary footprint "
+                "with negligible runtime risk.",
+                {"Sampling profiles only cover the workload exercised during profiling; confirm cold paths "
+                 "are not latency-critical in other modes."},
+                {"Keep hot callers inlined; gate the change with `bssan report --runtime-ab`."},
+                {"bssan report matrix_ab.json --runtime-ab runtime_abba.json",
+                 "Compile wall_s or stripped .o bytes improve while runtime ABBA shows 0 confirmed regression.",
+                 "Runtime ABBA regresses or compile cost does not drop."}));
+        }
+        if (!hot_rows.empty()) {
+            const auto& top_hot = hot_rows[0];
+            RecommendationTargets t;
+            for (std::size_t i = 0; i < hot_rows.size() && i < 5; ++i) {
+                t.symbols.push_back(hot_rows[i].symbol);
+                if (!hot_rows[i].family.empty()) t.families.push_back(hot_rows[i].family);
+            }
+            recs.push_back(make_recommendation(
+                "rec:hot-path-inline-protect",
+                "runtime_guardrail",
+                "Protect hot symbol `" + shorten(top_hot.symbol, 54) + "` from outlining (" +
+                    fmt_fixed(top_hot.runtime_inclusive_pct, 1) + "% runtime samples)",
+                std::min(90.0, 58.0 + std::min(30.0, top_hot.runtime_inclusive_pct * 0.3)),
+                "high",
+                "High runtime sample share measured in profile; outlining risks measurable latency regression.",
+                std::move(t),
+                {make_num_obs(opts.runtime_profile->source_path, "runtime_inclusive_pct",
+                              top_hot.runtime_inclusive_pct, "%",
+                              "hot path (>=" + fmt_fixed(opts.hot_threshold_pct, 1) + "% runtime samples)")},
+                "Do NOT move this hot path out-of-line or remove `always_inline` / header visibility to "
+                "chase compile-time savings without an ABBA runtime proof.",
+                {"Profile share reflects the profiled benchmark workload."},
+                {"Require `bssan report --runtime-ab <abba.json>` (exit 0) for any edit touching this symbol."},
+                {"bssan report matrix_ab.json --runtime-ab runtime_abba.json --max-runtime-regression-pct 1.0",
+                 "Runtime ABBA confirms <=1% latency delta with high confidence.",
+                 "Confirmed runtime slowdown blocks candidate acceptance (exit 1)."}));
+        }
     }
 
     std::stable_sort(recs.begin(), recs.end(),
