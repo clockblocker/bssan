@@ -158,6 +158,10 @@ add_library(bssan_analysis STATIC
     src/analysis/diff_engine.cpp
     src/analysis/matrix_runner.cpp
     src/analysis/scan_engine.cpp
+    src/analysis/host_telemetry.cpp
+    src/analysis/simulate.cpp
+    src/analysis/cache_audit.cpp
+    src/analysis/compiler_sampler.cpp
 )
 target_link_libraries(bssan_analysis PUBLIC bssan_model bssan_core PRIVATE bssan_warnings)
 set_target_properties(bssan_analysis PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -182,6 +186,10 @@ add_library(bssan_io STATIC
     src/io/matrix_json.cpp
     src/io/cdb_json.cpp
     src/io/scan_json.cpp
+    src/io/telemetry_json.cpp
+    src/io/simulate_json.cpp
+    src/io/cache_json.cpp
+    src/io/compiler_sample_json.cpp
 )
 target_link_libraries(bssan_io PUBLIC bssan_model PRIVATE bssan_core bssan_warnings reflectcpp::reflectcpp)
 set_target_properties(bssan_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -210,6 +218,10 @@ add_executable(bssan
     src/cli/cmd_scan.cpp
     src/cli/cmd_whatif.cpp
     src/cli/cmd_explore.cpp
+    src/cli/cmd_host_telemetry.cpp
+    src/cli/cmd_simulate.cpp
+    src/cli/cmd_cache_audit.cpp
+    src/cli/cmd_sample_compiler.cpp
 )
 target_link_libraries(bssan PRIVATE
     bssan_model
@@ -274,4 +286,8 @@ if (BSSAN_BUILD_TESTS)
     bssan_add_test(test_diff tests/test_diff.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_matrix tests/test_matrix.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
     bssan_add_test(test_scan_and_whatif tests/test_scan_and_whatif.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
+    bssan_add_test(test_host_telemetry tests/test_host_telemetry.cpp bssan_core bssan_analysis bssan_io)
+    bssan_add_test(test_simulate tests/test_simulate.cpp bssan_core bssan_analysis bssan_io)
+    bssan_add_test(test_cache_audit tests/test_cache_audit.cpp bssan_core bssan_analysis bssan_io)
+    bssan_add_test(test_compiler_sampler tests/test_compiler_sampler.cpp bssan_core bssan_analysis bssan_io)
 endif ()

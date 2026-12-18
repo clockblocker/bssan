@@ -7,7 +7,7 @@
 
 ---
 
-## Priority 1 — Git Churn × Incremental Rebuild Latency & Cache-Miss Developer Wait Model
+## Priority 1 — Git Churn × Incremental Rebuild Latency & Cache-Miss Developer Wait Model `[IMPLEMENTED: bssan churn, test_churn]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan rebuild` (`src/analysis/rebuild.cpp`) already provides:
@@ -34,7 +34,7 @@
 
 ---
 
-## Priority 2 — Linker Intelligence (LLD Time-Traces, Maps, Cross-References, Archive Extraction, GC & ICF)
+## Priority 2 — Linker Intelligence (LLD Time-Traces, Maps, Cross-References, Archive Extraction, GC & ICF) `[IMPLEMENTED: bssan link-audit + dup .a, test_link_audit]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan dup` (`src/analysis/duplication.cpp`) + `bssan_llvm` (`src/llvm/object_inspector.cpp`) already inspect individual ELF `.o` files and linked binaries in-process via `LLVMObject` (`SHT_GROUP` COMDAT + `STB_LOCAL` + `llvm::demangle`), separating COMDAT-folded redundant compile work from post-COMDAT unique footprint and cross-checking surviving symbol sizes against `--binary`.
@@ -57,7 +57,7 @@
 
 ---
 
-## Priority 3 — LLVM Optimization Remarks Join (`-fsave-optimization-record`)
+## Priority 3 — LLVM Optimization Remarks Join (`-fsave-optimization-record`) `[IMPLEMENTED: bssan trace --opt-remarks, test_opt_remarks]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan trace` (`src/analysis/trace_analyzer.cpp`, `src/analysis/attribution.cpp`) already parses `-ftime-trace` (`Instantiate*`, `OptFunction`, `RunPass`, `CodeGen Function`) and joins frontend/optimizer/ELF stages via `identity.cpp` (`normalize_family_name`, `strip_template_args`).
@@ -78,7 +78,7 @@
 
 ---
 
-## Priority 4 — Runtime Profile Correlation, Cold-Code Extraction & Runtime Regression Gates
+## Priority 4 — Runtime Profile Correlation, Cold-Code Extraction & Runtime Regression Gates `[IMPLEMENTED: advise --runtime-profile, report --runtime-ab, test_runtime_gate]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan advise` (`src/analysis/recommend.cpp`) already attaches textual guardrails warning against trading runtime performance for compile-time wins and emits falsifiable `next_ab_test` commands.
@@ -100,7 +100,7 @@
 
 ---
 
-## Priority 5 — Optional Host Noise Telemetry (`perf stat` & Linux PSI) with Honest Capability Detection
+## Priority 5 — Optional Host Noise Telemetry (`perf stat` & Linux PSI) with Honest Capability Detection `[IMPLEMENTED: bssan host-telemetry, test_host_telemetry]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan` `process.cpp` already captures kernel `wait4()` `rusage` (Peak RSS MB, user/sys CPU seconds) and `statistics.cpp` detects timing noise statistically (CV%, spread, monotonic warmup drift, cross-run baseline drift, `vanished_on_rerun`).
@@ -122,7 +122,7 @@
 
 ---
 
-## Priority 6 — Ninja Critical-Path Simulator & What-If Build-Architecture Modeler
+## Priority 6 — Ninja Critical-Path Simulator & What-If Build-Architecture Modeler `[IMPLEMENTED: bssan simulate, test_simulate]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan build` (`src/analysis/ninja_build.cpp`) already parses `.ninja_log` v5/v6, computes actual worker lanes, parallelism, and idle tail.
@@ -146,7 +146,7 @@
 
 ---
 
-## Priority 7 — Compiler Cache (`ccache` / `sccache`) Analytics & Miss-Cause Diagnostics
+## Priority 7 — Compiler Cache (`ccache` / `sccache`) Analytics & Miss-Cause Diagnostics `[IMPLEMENTED: bssan cache-audit, test_cache_audit]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan scan` (`src/analysis/scan_engine.cpp`) has its own internal Pass 2 SHA-256 cache (`--no-cache`), and `CMakeLists.txt` intentionally keeps `BSSAN_ENABLE_CCACHE=OFF` by default so build measurements stay clean.
@@ -166,7 +166,7 @@
 
 ---
 
-## Priority 8 — Out-of-Band Compiler Self-Sampling (Clang / GCC Diagnostic Profiler)
+## Priority 8 — Out-of-Band Compiler Self-Sampling (Clang / GCC Diagnostic Profiler) `[IMPLEMENTED: bssan sample-compiler, test_compiler_sampler]`
 
 ### Existing Coverage (Deduplicated)
 - `bssan trace` already profiles Clang `-ftime-trace` (`Source`, `Instantiate*`, `OptFunction`, `RunPass`, `CodeGen Function`) and `-Xclang -print-stats`, and `process.cpp` enforces safe process-group timeouts.

@@ -60,6 +60,8 @@ int run_churn_cmd(const std::vector<std::string>& args) {
             opts.max_commits = std::stoi(next("--max-commits"));
         } else if (a == "-j" || a == "--jobs") {
             opts.parallelism_j = std::stoi(next(a.c_str()));
+        } else if (a.starts_with("-j") && a.size() > 2) {
+            opts.parallelism_j = std::stoi(a.substr(2));
         } else if (a == "--half-life-days") {
             opts.half_life_days = std::stod(next("--half-life-days"));
         } else if (a == "--cache-hit-rate") {

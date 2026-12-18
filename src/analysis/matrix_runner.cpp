@@ -576,6 +576,9 @@ void recompute_matrix_deltas(MatrixFullReport& report) {
                 r.delta_obj_pct = std::nullopt;
                 r.delta_stripped_obj_pct = std::nullopt;
             }
+        }
+        // Move only AFTER all comparisons against `base_cell` have completed.
+        for (auto& r : cells) {
             ordered_rows.push_back(std::move(r));
         }
     }
@@ -617,7 +620,7 @@ void recompute_matrix_deltas(MatrixFullReport& report) {
             return ia < ib;
         });
 
-        const MatrixTotalRow* base_tot = nullptr;
+        std::optional<std::size_t> base_tot_idx;
         std::set<std::string> base_ok_tus;
         for (const auto& lbl : var_labels) {
             std::vector<const MatrixFullRow*> ok_rows;
@@ -683,7 +686,7 @@ void recompute_matrix_deltas(MatrixFullReport& report) {
                 }
             }
 
-            if (base_tot == nullptr) {
+            if (!base_tot_idx.has_value()) {
                 if (t.ok) {
                     t.delta_wall_pct = 0.0;
                     t.delta_rss_pct = 0.0;
@@ -693,22 +696,23 @@ void recompute_matrix_deltas(MatrixFullReport& report) {
                     if (t.strip_tool.has_value()) t.delta_stripped_obj_pct = 0.0;
                 }
                 base_ok_tus = cur_ok_tus;
+                base_tot_idx = totals.size();
                 totals.push_back(std::move(t));
-                base_tot = &totals.back();
             } else {
-                if (t.ok && base_tot->ok) {
-                    t.delta_wall_pct = pct_delta(base_tot->wall_s, t.wall_s, 1);
-                    t.delta_rss_pct = pct_delta(base_tot->max_rss_mb, t.max_rss_mb, 1);
+                const MatrixTotalRow& base_tot = totals[*base_tot_idx];
+                if (t.ok && base_tot.ok) {
+                    t.delta_wall_pct = pct_delta(base_tot.wall_s, t.wall_s, 1);
+                    t.delta_rss_pct = pct_delta(base_tot.max_rss_mb, t.max_rss_mb, 1);
                     auto opt_d = [](const std::optional<int64_t>& x) -> std::optional<double> {
                         return x ? std::optional<double>(static_cast<double>(*x)) : std::nullopt;
                     };
-                    t.delta_obj_pct = pct_delta(opt_d(base_tot->obj_bytes), opt_d(t.obj_bytes), 1);
-                    t.delta_text_pct = pct_delta(opt_d(base_tot->text_bytes), opt_d(t.text_bytes), 1);
-                    t.delta_strtab_pct = pct_delta(opt_d(base_tot->strtab_bytes), opt_d(t.strtab_bytes), 1);
-                    if (t.strip_tool.has_value() && base_tot->strip_tool.has_value() &&
-                        *t.strip_tool == *base_tot->strip_tool) {
+                    t.delta_obj_pct = pct_delta(opt_d(base_tot.obj_bytes), opt_d(t.obj_bytes), 1);
+                    t.delta_text_pct = pct_delta(opt_d(base_tot.text_bytes), opt_d(t.text_bytes), 1);
+                    t.delta_strtab_pct = pct_delta(opt_d(base_tot.strtab_bytes), opt_d(t.strtab_bytes), 1);
+                    if (t.strip_tool.has_value() && base_tot.strip_tool.has_value() &&
+                        *t.strip_tool == *base_tot.strip_tool) {
                         t.delta_stripped_obj_pct =
-                            pct_delta(opt_d(base_tot->stripped_obj_bytes), opt_d(t.stripped_obj_bytes), 1);
+                            pct_delta(opt_d(base_tot.stripped_obj_bytes), opt_d(t.stripped_obj_bytes), 1);
                     }
                     std::vector<std::string> added, removed;
                     for (const auto& u : cur_ok_tus) if (!base_ok_tus.count(u)) added.push_back(u);
@@ -717,20 +721,12 @@ void recompute_matrix_deltas(MatrixFullReport& report) {
                         t.added_tus = std::move(added);
                         t.removed_tus = std::move(removed);
                     }
-                    if (base_tot->round_wall_totals_s && t.round_wall_totals_s) {
+                    if (base_tot.round_wall_totals_s && t.round_wall_totals_s) {
                         t.wall_confidence =
-                            compact_wall_conf(*base_tot->round_wall_totals_s, *t.round_wall_totals_s);
+                            compact_wall_conf(*base_tot.round_wall_totals_s, *t.round_wall_totals_s);
                     }
                 }
                 totals.push_back(std::move(t));
-                // Re-anchor base_tot pointer in case vector reallocated
-                base_tot = nullptr;
-                for (const auto& cand_b : totals) {
-                    if (cand_b.compiler == comp) {
-                        base_tot = &cand_b;
-                        break;
-                    }
-                }
             }
         }
     }
@@ -991,9 +987,15 @@ MatrixFullReport run_matrix_benchmark(
                     cmd.push_back("-o");
                     cmd.push_back(obj_p.string());
 
-                    if (opts.progress && r == 0) {
-                        std::cerr << "[bssan matrix] " << cs.label << " | " << te.label << " | "
-                                  << v.label << " (rounds=" << n_rounds << ")\n";
+                    if (opts.progress) {
+                        if (n_rounds > 1) {
+                            std::cerr << "[bssan matrix] round " << (r + 1) << "/" << n_rounds
+                                      << " (ABBA) | " << cs.label << " | " << te.label << " | "
+                                      << v.label << "\n";
+                        } else {
+                            std::cerr << "[bssan matrix] " << cs.label << " | " << te.label << " | "
+                                      << v.label << "\n";
+                        }
                     }
 
                     auto res = run_timed_subprocess(cmd, std::nullopt, std::nullopt, opts.timeout_s);
@@ -1214,6 +1216,12 @@ std::string format_matrix_report(const MatrixFullReport& report, bool markdown) 
             else std::snprintf(ds, sizeof(ds), "-");
             out << "  strip=" << fmt_kb(*r.stripped_obj_bytes) << " (" << ds << ")";
         }
+        if (r.text_bytes.has_value()) {
+            out << "  .text=" << fmt_kb(*r.text_bytes);
+        }
+        if (r.strtab_bytes.has_value()) {
+            out << "  .strtab=" << fmt_kb(*r.strtab_bytes);
+        }
         out << "\n";
     }
     if (report.totals.has_value() && !report.totals->empty()) {
@@ -1237,6 +1245,12 @@ std::string format_matrix_report(const MatrixFullReport& report, bool markdown) 
                     std::snprintf(ds, sizeof(ds), " (%+.1f%%)", *t.delta_stripped_obj_pct);
                     out << ds;
                 }
+            }
+            if (t.text_bytes.has_value()) {
+                out << "  .text=" << fmt_kb(*t.text_bytes);
+            }
+            if (t.strtab_bytes.has_value()) {
+                out << "  .strtab=" << fmt_kb(*t.strtab_bytes);
             }
             out << "\n";
         }

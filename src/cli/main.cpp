@@ -30,6 +30,10 @@ void print_help() {
         "  report [matrix.json...]      Versioned machine-readable regression gate (schema 1.0, exit 0/1/2/3)\n"
         "  matrix --refs a=ref,b=ref    Single-threaded (-j1) A/B matrix (--rounds, --strip-tool, --merge)\n"
         "  diff <a.json> <b.json...>    Multi-snapshot Pass 1/2/3 diff + --fail-on-regressions gate\n"
+        "  simulate <build_dir>         Ninja critical-path & what-if simulator (TU split, PCH, header extract)\n"
+        "  cache-audit [options]        ccache/sccache stats, warm/cold/uncached state & miss-cause diffing\n"
+        "  host-telemetry               Probe perf stat HW/SW & Linux PSI host noise telemetry capabilities\n"
+        "  sample-compiler [options]    Out-of-band Clang/GCC internal sampling & -ftime-trace correlation\n"
         "  explore <report.html> [dir]  Interactive grid/graph inspection via JS explore.mjs bridge\n"
         "  guide                        Print concise command map & verification rules\n"
         "  version                      Print build provenance (reflect-cpp ssotmaxx SHA, LLVM, compiler, linker)\n\n"
@@ -84,6 +88,10 @@ int main(int argc, char** argv) {
     if (head == "report") return bssan::cli::run_report_cmd(rest);
     if (head == "diff") return bssan::cli::run_diff_cmd(rest);
     if (head == "matrix") return bssan::cli::run_matrix_cmd(rest);
+    if (head == "simulate") return bssan::cli::run_simulate_cmd(rest);
+    if (head == "cache-audit") return bssan::cli::run_cache_audit_cmd(rest);
+    if (head == "host-telemetry") return bssan::cli::run_host_telemetry_cmd(rest);
+    if (head == "sample-compiler") return bssan::cli::run_sample_compiler_cmd(rest);
     if (head == "explore") return bssan::cli::run_explore_cmd(rest);
     if (head == "guide") {
         print_help();

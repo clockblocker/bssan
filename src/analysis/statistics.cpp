@@ -1185,6 +1185,25 @@ ComparabilityCheck check_runs_comparability(
                         "' does not match run 0 compiler '" + ref.compiler + "'",
                 });
             }
+            const auto& r0_cs = reports[static_cast<std::size_t>(ref.run_index)].cache_state;
+            const auto& ri_cs = reports[static_cast<std::size_t>(cur.run_index)].cache_state;
+            if (r0_cs.has_value() && ri_cs.has_value() && *r0_cs != *ri_cs &&
+                *r0_cs != "unknown" && *ri_cs != "unknown") {
+                chk.issues.push_back({
+                    "cache_state_mismatch", cur.run_index, *r0_cs, *ri_cs,
+                    "run " + std::to_string(cur.run_index) + " cache_state '" + *ri_cs +
+                        "' does not match run 0 cache_state '" + *r0_cs + "'",
+                });
+            }
+            const auto& r0_tm = reports[static_cast<std::size_t>(ref.run_index)].host_telemetry_mode;
+            const auto& ri_tm = reports[static_cast<std::size_t>(cur.run_index)].host_telemetry_mode;
+            if (r0_tm.has_value() && ri_tm.has_value() && *r0_tm != *ri_tm) {
+                chk.issues.push_back({
+                    "telemetry_mode_mismatch", cur.run_index, *r0_tm, *ri_tm,
+                    "run " + std::to_string(cur.run_index) + " host_telemetry_mode '" + *ri_tm +
+                        "' does not match run 0 host_telemetry_mode '" + *r0_tm + "'",
+                });
+            }
         }
     }
 

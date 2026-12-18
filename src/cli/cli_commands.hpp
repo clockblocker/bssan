@@ -35,6 +35,12 @@ int run_scan_cmd(const std::vector<std::string>& args);
 int run_whatif_cmd(const std::vector<std::string>& args);
 int run_explore_cmd(const std::vector<std::string>& args);
 
+// Backlog Priority 5–8 commands
+int run_host_telemetry_cmd(const std::vector<std::string>& args);
+int run_simulate_cmd(const std::vector<std::string>& args);
+int run_cache_audit_cmd(const std::vector<std::string>& args);
+int run_sample_compiler_cmd(const std::vector<std::string>& args);
+
 std::string format_trace_report(const TraceReport& rep, std::size_t top_n = 15, bool markdown = false);
 std::string format_elf_diff_report(const ElfDiffReport& rep, bool markdown = false);
 std::string format_object_summary_report(const std::string& path, const ObjectSummary& summary);

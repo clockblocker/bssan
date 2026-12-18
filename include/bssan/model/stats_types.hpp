@@ -61,6 +61,8 @@ struct MatrixReport {
     std::vector<std::string> compilers;
     std::vector<std::string> tus;
     std::optional<int> rounds;
+    std::optional<std::string> cache_state;
+    std::optional<std::string> host_telemetry_mode;
     std::vector<MatrixRow> rows;
 };
 
