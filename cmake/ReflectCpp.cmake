@@ -30,14 +30,13 @@ function(_bssan_read_pin_file pin_path)
     endforeach ()
 endfunction()
 
-_bssan_read_pin_file("${CMAKE_CURRENT_LIST_DIR}/../reflect-cpp.pin")
+set(_BSSAN_PIN_FILE "${CMAKE_CURRENT_LIST_DIR}/../reflect-cpp.pin")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_BSSAN_PIN_FILE}")
+_bssan_read_pin_file("${_BSSAN_PIN_FILE}")
 
-set(BSSAN_REFLECTCPP_GIT_URL "${_PIN_BSSAN_REFLECTCPP_GIT_URL}" CACHE STRING
-    "Git URL for clockblocker/reflect-cpp (ssotmaxx)")
-set(BSSAN_REFLECTCPP_BRANCH "${_PIN_BSSAN_REFLECTCPP_BRANCH}" CACHE STRING
-    "Required reflect-cpp branch (must be ssotmaxx)")
-set(BSSAN_REFLECTCPP_PINNED_SHA "${_PIN_BSSAN_REFLECTCPP_PINNED_SHA}" CACHE STRING
-    "Exact 40-char commit SHA on clockblocker/reflect-cpp ssotmaxx")
+set(BSSAN_REFLECTCPP_GIT_URL "${_PIN_BSSAN_REFLECTCPP_GIT_URL}")
+set(BSSAN_REFLECTCPP_BRANCH "${_PIN_BSSAN_REFLECTCPP_BRANCH}")
+set(BSSAN_REFLECTCPP_PINNED_SHA "${_PIN_BSSAN_REFLECTCPP_PINNED_SHA}")
 set(BSSAN_REFLECTCPP_SOURCE_DIR "" CACHE PATH
     "Optional local reflect-cpp checkout override (verified to match BSSAN_REFLECTCPP_PINNED_SHA)")
 set(BSSAN_REFLECTCPP_GIT_MIRROR "" CACHE PATH
