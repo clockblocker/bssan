@@ -23,6 +23,7 @@ int run_stats_cmd(const std::vector<std::string>& args);
 int run_build_cmd(const std::vector<std::string>& args);
 int run_dup_cmd(const std::vector<std::string>& args);
 int run_rebuild_cmd(const std::vector<std::string>& args);
+int run_churn_cmd(const std::vector<std::string>& args);
 int run_advise_cmd(const std::vector<std::string>& args);
 int run_report_cmd(const std::vector<std::string>& args);
 

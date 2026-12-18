@@ -255,6 +255,15 @@ std::optional<ParsedArtifact> parse_bssan_artifact_json(const std::string& json_
             return std::nullopt;
         }
         art.rebuild = std::move(*r);
+    } else if (art.subcommand == "churn") {
+        auto ch = rfl::json::read<ChurnReport, rfl::DefaultIfMissing>(json_text);
+        if (!ch) {
+            out_error = {"json_parse_error",
+                         "Failed to decode churn report " + path_str + ": " + ch.error().what(),
+                         path_str};
+            return std::nullopt;
+        }
+        art.churn = std::move(*ch);
     } else if (art.subcommand == "build") {
         auto b = rfl::json::read<NinjaBuildAnalysis, rfl::DefaultIfMissing>(json_text);
         if (!b) {

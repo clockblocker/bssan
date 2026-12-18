@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "bssan/model/build_types.hpp"
+#include "bssan/model/churn_types.hpp"
 #include "bssan/model/dup_types.hpp"
 #include "bssan/model/rebuild_types.hpp"
 #include "bssan/model/stats_types.hpp"
@@ -117,6 +118,7 @@ struct ParsedArtifact {
     std::optional<RebuildReport> rebuild;
     std::optional<TraceArtifactSummary> trace;
     std::optional<NinjaBuildAnalysis> build;
+    std::optional<ChurnReport> churn;
     std::optional<ScanArtifactSummary> scan;
     std::optional<DiffArtifactSummary> diff;
 };

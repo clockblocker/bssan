@@ -23,6 +23,7 @@ void print_help() {
         "  inspect-obj <file.o>         In-process LLVM ELF section, symbol, and family inspector\n"
         "  dup <obj_or_dir...>          In-process LLVM cross-TU COMDAT/local template duplication analyzer\n"
         "  rebuild <build_dir>          Safe isolated incremental rebuild analyzer (native .ninja_deps + sandbox)\n"
+        "  churn <build_dir>            Git churn x incremental rebuild latency & developer wait model\n"
         "  stats <matrix.json...>       Statistical confidence, noise detection & cross-run replication\n"
         "  advise <report.json...>      Ranked evidence-backed optimization recommendations\n"
         "  report [matrix.json...]      Versioned machine-readable regression gate (schema 1.0, exit 0/1/2/3)\n"
@@ -75,6 +76,7 @@ int main(int argc, char** argv) {
     if (head == "inspect-obj") return bssan::cli::run_inspect_obj_cmd(rest);
     if (head == "dup") return bssan::cli::run_dup_cmd(rest);
     if (head == "rebuild") return bssan::cli::run_rebuild_cmd(rest);
+    if (head == "churn") return bssan::cli::run_churn_cmd(rest);
     if (head == "stats") return bssan::cli::run_stats_cmd(rest);
     if (head == "advise") return bssan::cli::run_advise_cmd(rest);
     if (head == "report") return bssan::cli::run_report_cmd(rest);

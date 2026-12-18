@@ -870,6 +870,56 @@ void recs_from_build(const NinjaBuildAnalysis& bld,
     }
 }
 
+void recs_from_churn(const ChurnReport& churn,
+                     const std::string& source_label,
+                     std::vector<Recommendation>& recs) {
+    for (const auto& e : churn.ranked_by_developer_wait) {
+        if (e.kind == "header" && e.commits >= 2 && e.affected_tus >= 3) {
+            RecommendationTargets t;
+            t.headers.push_back(e.path);
+            for (const auto& tu : e.sample_affected_tus) t.files.push_back(tu);
+            const double dev_s = e.developer_wait_score_ms.value_or(0.0) / 1000.0;
+            const double cpu_s = e.total_compiler_cpu_ms.value_or(0.0) / 1000.0;
+            std::vector<MeasuredObservation> obs;
+            obs.push_back(make_num_obs(source_label, "churn.commits", static_cast<double>(e.commits),
+                                       "commits", "Git touches of `" + e.path + "`"));
+            obs.push_back(make_num_obs(source_label, "churn.affected_tus", static_cast<double>(e.affected_tus),
+                                       "tus", std::to_string(e.affected_tus) + "/" + std::to_string(e.total_tus) +
+                                                  " TUs (" + fmt_fixed(e.blast_radius_pct, 1) + "% blast radius)"));
+            if (e.developer_wait_score_ms.has_value()) {
+                obs.push_back(make_num_obs(source_label, "churn.developer_wait_score_ms",
+                                           *e.developer_wait_score_ms, "ms",
+                                           "estimated developer wait=" + fmt_fixed(dev_s, 1) +
+                                               "s vs fleet CPU=" + fmt_fixed(cpu_s, 1) + "s (" + e.evidence_kind + ")"));
+            }
+            recs.push_back(make_recommendation(
+                "rec:churn-header-decouple",
+                "incremental_rebuild",
+                "Split high-churn / wide-fanout header `" + shorten(e.path, 55) + "` (" +
+                    std::to_string(e.commits) + " commits x " + std::to_string(e.affected_tus) + "/" +
+                    std::to_string(e.total_tus) + " TUs)",
+                std::min(92.0, 48.0 + std::min(32.0, e.blast_radius_pct * 0.4) +
+                                   std::min(12.0, static_cast<double>(e.commits) * 1.2)),
+                e.measured_inc_wall_ms.has_value() ? "high" : "medium",
+                e.measured_inc_wall_ms.has_value()
+                    ? "Git history joined with sandbox-measured incremental rebuild wall time."
+                    : "Git history joined with Ninja reverse-dependency graph and .ninja_log duration model.",
+                std::move(t),
+                std::move(obs),
+                "Splitting stable declarations from frequently changing internals (or using forward "
+                "declarations / pimpl boundaries) in this header cuts both developer edit-rebuild "
+                "waiting time and fleet compiler CPU.",
+                {"Historical commit churn does not guarantee future churn; verify hot sections are actually volatile.",
+                 "Estimated wall time depends on -j parallelism and .ninja_log coverage unless verified via --measure-top."},
+                {"Keep public headers self-contained (`bssan scan`) and verify zero runtime overhead on hot paths."},
+                {"bssan rebuild " + churn.build_dir + " --touch " + e.path + " --forbid-rebuild <unrelated_target>",
+                 "Isolated sandbox rebuild confirms affected TU count drops significantly after header split.",
+                 "Affected TU fanout stays unchanged due to transitive re-exports."}));
+            break;
+        }
+    }
+}
+
 std::string obs_value_str(const MeasuredObservation& ob) {
     if (ob.value_text.has_value()) return *ob.value_text;
     if (ob.value.has_value()) {
@@ -910,6 +960,8 @@ AdviseReport generate_recommendations(
             recs_from_scan(*art.scan, art.label, recs);
         } else if (art.subcommand == "build" && art.build.has_value()) {
             recs_from_build(*art.build, art.label, recs);
+        } else if (art.subcommand == "churn" && art.churn.has_value()) {
+            recs_from_churn(*art.churn, art.label, recs);
         }
     }
 

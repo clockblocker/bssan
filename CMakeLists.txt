@@ -149,6 +149,7 @@ add_library(bssan_analysis STATIC
     src/analysis/ninja_build.cpp
     src/analysis/duplication.cpp
     src/analysis/rebuild.cpp
+    src/analysis/churn.cpp
     src/analysis/recommend.cpp
     src/analysis/regression.cpp
     src/analysis/diff_engine.cpp
@@ -169,6 +170,7 @@ add_library(bssan_io STATIC
     src/io/build_json.cpp
     src/io/dup_json.cpp
     src/io/rebuild_json.cpp
+    src/io/churn_json.cpp
     src/io/artifact_loader.cpp
     src/io/report_json.cpp
     src/io/diff_json.cpp
@@ -193,6 +195,7 @@ add_executable(bssan
     src/cli/cmd_elf_diff.cpp
     src/cli/cmd_dup.cpp
     src/cli/cmd_rebuild.cpp
+    src/cli/cmd_churn.cpp
     src/cli/cmd_stats.cpp
     src/cli/cmd_advise.cpp
     src/cli/cmd_report.cpp
@@ -257,6 +260,7 @@ if (BSSAN_BUILD_TESTS)
     bssan_add_test(test_ninja_build tests/test_ninja_build.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_duplication tests/test_duplication.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
     bssan_add_test(test_rebuild tests/test_rebuild.cpp bssan_core bssan_analysis bssan_io)
+    bssan_add_test(test_churn tests/test_churn.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_report_and_advise tests/test_report_and_advise.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_diff tests/test_diff.cpp bssan_core bssan_analysis bssan_io)
     bssan_add_test(test_matrix tests/test_matrix.cpp bssan_core bssan_analysis bssan_llvm bssan_io)
