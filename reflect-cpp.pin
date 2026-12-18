@@ -1,0 +1,6 @@
+# Pinned clockblocker/reflect-cpp ssotmaxx (PR #375) dependency.
+# Do NOT point to main, a release tag, or a system package.
+# Refresh via scripts/pin_reflectcpp_ssotmaxx.sh when origin/ssotmaxx advances.
+BSSAN_REFLECTCPP_GIT_URL=https://github.com/clockblocker/reflect-cpp.git
+BSSAN_REFLECTCPP_BRANCH=ssotmaxx
+BSSAN_REFLECTCPP_PINNED_SHA=2e5c1fee6ed9203cba0c0926a10c2dfb5b8543c9

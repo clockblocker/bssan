@@ -1,0 +1,68 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Fast Dev (Clang + Ninja + lld + -O0 -gline-tables-only + shared bssan_llvm + PCH)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "BSSAN_FAST_DEV_DEBUG": "ON",
+        "BSSAN_DEV_SHARED_LLVM": "ON",
+        "BSSAN_USE_PCH": "ON",
+        "BSSAN_LINKER": "lld",
+        "BSSAN_ENABLE_CCACHE": "OFF"
+      }
+    },
+    {
+      "name": "dev-nopch",
+      "displayName": "Dev without PCH (for build profiling comparison)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/dev-nopch",
+      "cacheVariables": {
+        "BSSAN_USE_PCH": "OFF"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release (Clang + Ninja + lld + -O2 + static bssan_llvm)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "BSSAN_FAST_DEV_DEBUG": "OFF",
+        "BSSAN_DEV_SHARED_LLVM": "OFF",
+        "BSSAN_USE_PCH": "ON",
+        "BSSAN_LINKER": "lld",
+        "BSSAN_ENABLE_CCACHE": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

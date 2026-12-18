@@ -1,0 +1,15 @@
+#pragma once
+
+namespace bssan::build_info {
+
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+inline constexpr const char* kReflectCppBranch = "@BSSAN_REFLECTCPP_BRANCH@";
+inline constexpr const char* kReflectCppSha = "@BSSAN_REFLECTCPP_PINNED_SHA@";
+inline constexpr const char* kReflectCppSourceKind = "@BSSAN_REFLECTCPP_SOURCE_KIND@";
+inline constexpr const char* kLlvmVersion = "@BSSAN_LLVM_VERSION@";
+inline constexpr const char* kCompilerId = "@CMAKE_CXX_COMPILER_ID@";
+inline constexpr const char* kCompilerVersion = "@CMAKE_CXX_COMPILER_VERSION@";
+inline constexpr const char* kBuildType = "@CMAKE_BUILD_TYPE@";
+inline constexpr const char* kLinker = "@BSSAN_SELECTED_LINKER@";
+
+}  // namespace bssan::build_info
