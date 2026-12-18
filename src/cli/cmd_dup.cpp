@@ -195,7 +195,8 @@ int run_dup_cmd(const std::vector<std::string>& args) {
     std::vector<RawObjectInspection> inspections;
     inspections.reserve(obj_paths.size());
     for (const auto& p : obj_paths) {
-        inspections.push_back(inspect_object_file_llvm(p));
+        auto expanded = inspect_object_or_archive_llvm(p);
+        for (auto& item : expanded) inspections.push_back(std::move(item));
     }
 
     std::optional<RawObjectInspection> linked_insp;

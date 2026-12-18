@@ -22,6 +22,7 @@ int run_stats_cmd(const std::vector<std::string>& args);
 // Increment 2A commands (Ninja build + 5 reliability priorities)
 int run_build_cmd(const std::vector<std::string>& args);
 int run_dup_cmd(const std::vector<std::string>& args);
+int run_link_audit_cmd(const std::vector<std::string>& args);
 int run_rebuild_cmd(const std::vector<std::string>& args);
 int run_churn_cmd(const std::vector<std::string>& args);
 int run_advise_cmd(const std::vector<std::string>& args);

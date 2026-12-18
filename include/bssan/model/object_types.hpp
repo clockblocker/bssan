@@ -18,6 +18,7 @@ struct RawObjectSymbol {
     std::string binding;       // GLOBAL, WEAK, LOCAL, UNIQUE
     std::string visibility;    // DEFAULT, HIDDEN, PROTECTED, INTERNAL
     std::optional<int64_t> section_index;
+    std::string section_name;
     std::optional<bool> in_comdat;
     std::optional<std::string> comdat_signature;
     bool is_defined = true;
@@ -32,6 +33,7 @@ struct RawObjectInspection {
     std::map<std::string, int64_t> sections;
     std::vector<RawObjectSymbol> defined_symbols;
     bool has_symtab = false;
+    bool is_archive_member = false;
 };
 
 struct ObjectTopSymbol {

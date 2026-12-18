@@ -22,6 +22,7 @@ void print_help() {
         "  elf-diff <a.o> <b.o>         In-process LLVM ELF section, symbol, and template-family diff\n"
         "  inspect-obj <file.o>         In-process LLVM ELF section, symbol, and family inspector\n"
         "  dup <obj_or_dir...>          In-process LLVM cross-TU COMDAT/local template duplication analyzer\n"
+        "  link-audit <obj|.a...>       LLVM archive & LLD (--time-trace/-Map/--why-extract/GC/ICF) audit\n"
         "  rebuild <build_dir>          Safe isolated incremental rebuild analyzer (native .ninja_deps + sandbox)\n"
         "  churn <build_dir>            Git churn x incremental rebuild latency & developer wait model\n"
         "  stats <matrix.json...>       Statistical confidence, noise detection & cross-run replication\n"
@@ -75,6 +76,7 @@ int main(int argc, char** argv) {
     if (head == "elf-diff") return bssan::cli::run_elf_diff_cmd(rest);
     if (head == "inspect-obj") return bssan::cli::run_inspect_obj_cmd(rest);
     if (head == "dup") return bssan::cli::run_dup_cmd(rest);
+    if (head == "link-audit") return bssan::cli::run_link_audit_cmd(rest);
     if (head == "rebuild") return bssan::cli::run_rebuild_cmd(rest);
     if (head == "churn") return bssan::cli::run_churn_cmd(rest);
     if (head == "stats") return bssan::cli::run_stats_cmd(rest);

@@ -3,6 +3,8 @@
 #include "bssan/llvm/demangler.hpp"
 
 #include <llvm/BinaryFormat/ELF.h>
+#include <llvm/Object/Archive.h>
+#include <llvm/Object/Binary.h>
 #include <llvm/Object/ELFObjectFile.h>
 #include <llvm/Object/ObjectFile.h>
 #include <llvm/Support/Error.h>
@@ -51,7 +53,6 @@ std::string elf_visibility_to_string(uint8_t other) {
     }
 }
 
-// Compute nm-compatible 1-letter symbol type code matching llvm-nm.
 char compute_elf_nm_type(const llvm::object::ELFSymbolRef& sym,
                          uint32_t sym_flags,
                          const llvm::object::ELFObjectFileBase& elf) {
@@ -125,7 +126,6 @@ void extract_comdat_map(const llvm::object::ELFObjectFile<ELFT>& elf_obj,
         if (entries.empty()) continue;
         if ((entries[0] & llvm::ELF::GRP_COMDAT) == 0) continue;
 
-        // Resolve COMDAT signature symbol name via sh_link (symtab) + sh_info (symbol index).
         std::string sig;
         if (shdr.sh_link < sections.size()) {
             const auto& symtab_shdr = sections[shdr.sh_link];
@@ -166,37 +166,8 @@ void bucket_section(std::string_view name, uint64_t size, std::map<std::string, 
     }
 }
 
-}  // namespace
-
-RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_path) {
-    RawObjectInspection out;
-    out.path = obj_path.string();
-
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(obj_path, ec)) {
-        out.error = "object file not found: " + obj_path.string();
-        return out;
-    }
-    const auto file_sz = std::filesystem::file_size(obj_path, ec);
-    if (ec) {
-        out.error = "failed to stat object file: " + ec.message();
-        return out;
-    }
-    out.obj_bytes = static_cast<int64_t>(file_sz);
-
-    auto obj_or_err = llvm::object::ObjectFile::createObjectFile(obj_path.string());
-    if (!obj_or_err) {
-        out.error = llvm::toString(obj_or_err.takeError());
-        return out;
-    }
-
-    const llvm::object::ObjectFile* obj = obj_or_err->getBinary();
-    if (!obj) {
-        out.error = "null object binary";
-        return out;
-    }
-
-    // 1. Sections (matching Python `inspect_elf_sections` bucketing).
+void populate_object_inspection(const llvm::object::ObjectFile* obj, RawObjectInspection& out) {
+    // 1. Sections
     for (const auto& sec : obj->sections()) {
         auto name_or_err = sec.getName();
         if (!name_or_err) {
@@ -210,7 +181,7 @@ RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_pa
         bucket_section(sname, sec.getSize(), out.sections);
     }
 
-    // 2. ELF-specific path: exact COMDAT groups + ELF symbol sizes/types/bindings.
+    // 2. ELF-specific path: exact COMDAT groups + ELF symbol sizes/types/bindings/section names.
     if (const auto* elf = llvm::dyn_cast<llvm::object::ELFObjectFileBase>(obj)) {
         std::unordered_map<uint64_t, std::string> comdat_map;
         if (const auto* e64le = llvm::dyn_cast<llvm::object::ELF64LEObjectFile>(elf)) {
@@ -230,7 +201,6 @@ RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_pa
                 continue;
             }
             const uint32_t flags = *flags_or_err;
-            // Match `llvm-nm --defined-only`: skip undefined and format-specific (STT_FILE / STT_SECTION).
             if (flags & llvm::object::SymbolRef::SF_Undefined) continue;
             if (flags & llvm::object::SymbolRef::SF_FormatSpecific) continue;
 
@@ -257,6 +227,12 @@ RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_pa
                 if (sec_it != elf->section_end()) {
                     const uint64_t sec_idx = sec_it->getIndex();
                     rec.section_index = static_cast<int64_t>(sec_idx);
+                    auto sname_or_err = sec_it->getName();
+                    if (sname_or_err) {
+                        rec.section_name.assign(sname_or_err->data(), sname_or_err->size());
+                    } else {
+                        llvm::consumeError(sname_or_err.takeError());
+                    }
                     auto cm_it = comdat_map.find(sec_idx);
                     if (cm_it != comdat_map.end()) {
                         rec.in_comdat = true;
@@ -273,7 +249,7 @@ RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_pa
         }
 
         out.ok = true;
-        return out;
+        return;
     }
 
     // 3. Generic fallback for non-ELF ObjectFiles (Mach-O, COFF).
@@ -304,7 +280,118 @@ RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_pa
     }
 
     out.ok = true;
+}
+
+}  // namespace
+
+RawObjectInspection inspect_object_file_llvm(const std::filesystem::path& obj_path) {
+    RawObjectInspection out;
+    out.path = obj_path.string();
+
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(obj_path, ec)) {
+        out.error = "object file not found: " + obj_path.string();
+        return out;
+    }
+    const auto file_sz = std::filesystem::file_size(obj_path, ec);
+    if (ec) {
+        out.error = "failed to stat object file: " + ec.message();
+        return out;
+    }
+    out.obj_bytes = static_cast<int64_t>(file_sz);
+
+    auto obj_or_err = llvm::object::ObjectFile::createObjectFile(obj_path.string());
+    if (!obj_or_err) {
+        out.error = llvm::toString(obj_or_err.takeError());
+        return out;
+    }
+
+    const llvm::object::ObjectFile* obj = obj_or_err->getBinary();
+    if (!obj) {
+        out.error = "null object binary";
+        return out;
+    }
+    populate_object_inspection(obj, out);
     return out;
+}
+
+std::vector<RawObjectInspection> inspect_object_or_archive_llvm(const std::filesystem::path& path) {
+    std::vector<RawObjectInspection> results;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        RawObjectInspection err_rec;
+        err_rec.path = path.string();
+        err_rec.error = "file not found: " + path.string();
+        results.push_back(std::move(err_rec));
+        return results;
+    }
+
+    auto bin_or_err = llvm::object::createBinary(path.string());
+    if (!bin_or_err) {
+        RawObjectInspection err_rec;
+        err_rec.path = path.string();
+        err_rec.error = llvm::toString(bin_or_err.takeError());
+        results.push_back(std::move(err_rec));
+        return results;
+    }
+
+    llvm::object::Binary* bin = bin_or_err->getBinary();
+    if (const auto* obj = llvm::dyn_cast<llvm::object::ObjectFile>(bin)) {
+        RawObjectInspection out;
+        out.path = path.string();
+        const auto file_sz = std::filesystem::file_size(path, ec);
+        if (!ec) out.obj_bytes = static_cast<int64_t>(file_sz);
+        populate_object_inspection(obj, out);
+        results.push_back(std::move(out));
+        return results;
+    }
+
+    if (const auto* arc = llvm::dyn_cast<llvm::object::Archive>(bin)) {
+        llvm::Error iter_err = llvm::Error::success();
+        for (const auto& child : arc->children(iter_err)) {
+            std::string member_name = "<member>";
+            if (auto n = child.getName()) {
+                member_name = n->str();
+            } else {
+                llvm::consumeError(n.takeError());
+            }
+
+            RawObjectInspection rec;
+            rec.path = path.string() + "(" + member_name + ")";
+            rec.is_archive_member = true;
+            if (auto sz = child.getSize()) {
+                rec.obj_bytes = static_cast<int64_t>(*sz);
+            } else {
+                llvm::consumeError(sz.takeError());
+            }
+
+            auto child_bin = child.getAsBinary();
+            if (!child_bin) {
+                rec.error = llvm::toString(child_bin.takeError());
+                results.push_back(std::move(rec));
+                continue;
+            }
+            if (const auto* mobj = llvm::dyn_cast<llvm::object::ObjectFile>(child_bin->get())) {
+                populate_object_inspection(mobj, rec);
+            } else {
+                rec.error = "archive member is not an object file";
+            }
+            results.push_back(std::move(rec));
+        }
+        if (iter_err) {
+            RawObjectInspection err_rec;
+            err_rec.path = path.string();
+            err_rec.error = llvm::toString(std::move(iter_err));
+            results.push_back(std::move(err_rec));
+        }
+        return results;
+    }
+
+    RawObjectInspection err_rec;
+    err_rec.path = path.string();
+    err_rec.error = "unsupported binary format (expected ELF/COFF/Mach-O object or archive)";
+    results.push_back(std::move(err_rec));
+    return results;
 }
 
 }  // namespace bssan
