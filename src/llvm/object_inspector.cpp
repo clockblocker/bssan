@@ -1,5 +1,6 @@
 #include "bssan/llvm/object_inspector.hpp"
 
+#include "bssan/core/string_utils.hpp"
 #include "bssan/llvm/demangler.hpp"
 
 #include <llvm/BinaryFormat/ELF.h>
@@ -155,18 +156,15 @@ void extract_comdat_map(const llvm::object::ELFObjectFile<ELFT>& elf_obj,
 
 void bucket_section(std::string_view name, uint64_t size, std::map<std::string, int64_t>& buckets) {
     if (size == 0) return;
-    if (name.starts_with(".text")) {
-        buckets[".text"] += static_cast<int64_t>(size);
-    } else if (name.starts_with(".rodata")) {
-        buckets[".rodata"] += static_cast<int64_t>(size);
-    } else if (name.starts_with(".debug")) {
-        buckets[".debug"] += static_cast<int64_t>(size);
-    } else if (name == ".strtab" || name == ".symtab" || name == ".eh_frame") {
-        buckets[std::string(name)] += static_cast<int64_t>(size);
+    const std::string b = bucket_elf_section_name(name);
+    if (!b.empty()) {
+        buckets[b] += static_cast<int64_t>(size);
     }
 }
 
 void populate_object_inspection(const llvm::object::ObjectFile* obj, RawObjectInspection& out) {
+    const auto* elf = llvm::dyn_cast<llvm::object::ELFObjectFileBase>(obj);
+
     // 1. Sections
     for (const auto& sec : obj->sections()) {
         auto name_or_err = sec.getName();
@@ -178,11 +176,18 @@ void populate_object_inspection(const llvm::object::ObjectFile* obj, RawObjectIn
         if (sname == ".symtab" || sname == ".dynsym") {
             out.has_symtab = true;
         }
-        bucket_section(sname, sec.getSize(), out.sections);
+        const uint64_t sec_size = sec.getSize();
+        bucket_section(sname, sec_size, out.sections);
+        if (elf != nullptr) {
+            const llvm::object::ELFSectionRef elf_sec(sec);
+            if (elf_sec.getFlags() & llvm::ELF::SHF_EXECINSTR) {
+                out.exec_section_bytes += static_cast<int64_t>(sec_size);
+            }
+        }
     }
 
-    // 2. ELF-specific path: exact COMDAT groups + ELF symbol sizes/types/bindings/section names.
-    if (const auto* elf = llvm::dyn_cast<llvm::object::ELFObjectFileBase>(obj)) {
+    // 2. ELF-specific path: exact COMDAT groups + ELF symbol sizes/types/bindings/section flags/addresses.
+    if (elf != nullptr) {
         std::unordered_map<uint64_t, std::string> comdat_map;
         if (const auto* e64le = llvm::dyn_cast<llvm::object::ELF64LEObjectFile>(elf)) {
             extract_comdat_map(*e64le, comdat_map);
@@ -220,6 +225,11 @@ void populate_object_inspection(const llvm::object::ObjectFile* obj, RawObjectIn
             rec.binding = elf_binding_to_string(sym.getBinding());
             rec.visibility = elf_visibility_to_string(sym.getOther());
             rec.is_defined = true;
+            if (auto val_or_err = sym.getValue()) {
+                rec.address = *val_or_err;
+            } else {
+                llvm::consumeError(val_or_err.takeError());
+            }
 
             auto sec_or_err = sym.getSection();
             if (sec_or_err) {
@@ -227,6 +237,12 @@ void populate_object_inspection(const llvm::object::ObjectFile* obj, RawObjectIn
                 if (sec_it != elf->section_end()) {
                     const uint64_t sec_idx = sec_it->getIndex();
                     rec.section_index = static_cast<int64_t>(sec_idx);
+                    const llvm::object::ELFSectionRef elf_sec(*sec_it);
+                    const uint64_t sh_flags = elf_sec.getFlags();
+                    rec.section_is_exec = (sh_flags & llvm::ELF::SHF_EXECINSTR) != 0;
+                    rec.section_is_alloc = (sh_flags & llvm::ELF::SHF_ALLOC) != 0;
+                    rec.section_is_write = (sh_flags & llvm::ELF::SHF_WRITE) != 0;
+                    rec.section_is_nobits = (elf_sec.getType() == llvm::ELF::SHT_NOBITS);
                     auto sname_or_err = sec_it->getName();
                     if (sname_or_err) {
                         rec.section_name.assign(sname_or_err->data(), sname_or_err->size());

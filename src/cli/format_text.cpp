@@ -172,41 +172,154 @@ std::string format_elf_diff_report(const ElfDiffReport& rep, bool markdown) {
 
     if (markdown) {
         os << "## BSSan ELF Diff: `" << b_name << "` -> `" << a_name << "`\n\n";
-        os << "- **.o size**: " << fmt_kb(rep.before.obj_bytes) << " -> " << fmt_kb(rep.after.obj_bytes)
+        os << "- **Binary size**: " << fmt_kb(rep.before.obj_bytes) << " -> " << fmt_kb(rep.after.obj_bytes)
            << " (" << fmt_signed_bytes(rep.delta.obj_bytes);
         if (rep.delta.obj_pct) { char b[32]; std::snprintf(b, sizeof(b), " %+.1f%%", *rep.delta.obj_pct); os << b; }
-        os << ") | **Defined syms**: " << fmt_int(rep.before.defined_symbols)
-           << " -> " << fmt_int(rep.after.defined_symbols) << "\n\n";
+        os << ")\n";
+        os << "- **Code symbols (exec)**: " << fmt_int(rep.before.code_symbols) << " -> " << fmt_int(rep.after.code_symbols)
+           << " | Raw=" << fmt_kb(rep.before.total_code_bytes) << " -> " << fmt_kb(rep.after.total_code_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.total_code_bytes) << ")"
+           << " | Unique=" << fmt_kb(rep.before.unique_code_bytes) << " -> " << fmt_kb(rep.after.unique_code_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.unique_code_bytes) << ")"
+           << " | Alias=" << fmt_kb(rep.before.code_alias_overlap_bytes) << " -> " << fmt_kb(rep.after.code_alias_overlap_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.code_alias_overlap_bytes) << ")"
+           << " | `.text` pad/unnamed=" << fmt_kb(rep.before.text_padding_or_unnamed_bytes)
+           << " -> " << fmt_kb(rep.after.text_padding_or_unnamed_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.text_padding_or_unnamed_bytes) << ")\n";
+        os << "- **Data symbols (obj/tls)**: " << fmt_int(rep.before.data_symbols) << " -> " << fmt_int(rep.after.data_symbols)
+           << " | Raw=" << fmt_kb(rep.before.total_data_bytes) << " -> " << fmt_kb(rep.after.total_data_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.total_data_bytes) << ")"
+           << " | DataSec pad/unnamed=" << fmt_kb(rep.before.data_padding_or_unnamed_bytes)
+           << " -> " << fmt_kb(rep.after.data_padding_or_unnamed_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.data_padding_or_unnamed_bytes) << ")\n";
+        os << "- **All named symbols**: " << fmt_int(rep.before.defined_symbols) << " -> " << fmt_int(rep.after.defined_symbols)
+           << " | Named=" << fmt_kb(rep.before.total_named_symbol_bytes) << " -> " << fmt_kb(rep.after.total_named_symbol_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.total_named_symbol_bytes) << ")"
+           << " | Mangled=" << fmt_kb(rep.before.total_mangled_name_bytes) << " -> " << fmt_kb(rep.after.total_mangled_name_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.total_mangled_name_bytes) << ")\n\n";
+        if (!rep.sections.empty()) {
+            os << "| Section | Before | After | Delta | % |\n|---|---:|---:|---:|---:|\n";
+            for (const auto& s : rep.sections) {
+                os << "| `" << s.section << "` | " << fmt_kb(s.before_bytes) << " | "
+                   << fmt_kb(s.after_bytes) << " | " << fmt_signed_bytes(s.delta_bytes) << " | ";
+                if (s.delta_pct) { char pb[32]; std::snprintf(pb, sizeof(pb), "%+.1f%%", *s.delta_pct); os << pb; }
+                else { os << "-"; }
+                os << " |\n";
+            }
+            os << "\n";
+        }
+        auto md_code_fams = [&](const char* heading, const std::vector<ElfFamilyDiff>& rows) {
+            if (rows.empty()) return;
+            os << "### " << heading << "\n\n| Delta | Count | Before -> After | Family |\n|---:|---:|---:|---|\n";
+            for (const auto& r : rows) {
+                os << "| " << fmt_signed_bytes(r.delta_code_bytes) << " | "
+                   << r.before_count << "->" << r.after_count << " | "
+                   << fmt_kb(r.before_code_bytes) << " -> " << fmt_kb(r.after_code_bytes) << " | `"
+                   << r.short_family << "` |\n";
+            }
+            os << "\n";
+        };
+        auto md_data_fams = [&](const char* heading, const std::vector<ElfDataFamilyDiff>& rows) {
+            if (rows.empty()) return;
+            os << "### " << heading << "\n\n| Delta | Count | Before -> After | Family |\n|---:|---:|---:|---|\n";
+            for (const auto& r : rows) {
+                os << "| " << fmt_signed_bytes(r.delta_bytes) << " | "
+                   << r.before_count << "->" << r.after_count << " | "
+                   << fmt_kb(r.before_bytes) << " -> " << fmt_kb(r.after_bytes) << " | `"
+                   << r.short_family << "` |\n";
+            }
+            os << "\n";
+        };
+        md_code_fams("Top Grown Code Symbol Families (Executable Bytes)", rep.grown_families);
+        md_code_fams("Top Shrunk Code Symbol Families (Executable Bytes)", rep.shrunk_families);
+        md_data_fams("Top Grown Data Symbol Families (Data Bytes)", rep.grown_data_families);
+        md_data_fams("Top Shrunk Data Symbol Families (Data Bytes)", rep.shrunk_data_families);
         return os.str();
     }
 
     os << "=== BSSan ELF Diff: " << b_name << " -> " << a_name << " ===\n";
-    os << "  .o size   : " << fmt_kb(rep.before.obj_bytes) << " -> " << fmt_kb(rep.after.obj_bytes)
+    os << "  Binary    : " << fmt_kb(rep.before.obj_bytes) << " -> " << fmt_kb(rep.after.obj_bytes)
        << "  " << fmt_signed_bytes(rep.delta.obj_bytes);
     if (rep.delta.obj_pct) { char b[32]; std::snprintf(b, sizeof(b), " (%+.1f%%)", *rep.delta.obj_pct); os << b; }
     os << "\n";
     os << "  Symbols   : " << fmt_int(rep.before.defined_symbols) << " -> " << fmt_int(rep.after.defined_symbols)
        << " (" << (rep.delta.defined_symbols >= 0 ? "+" : "") << rep.delta.defined_symbols << ")"
-       << " | Code=" << fmt_kb(rep.before.total_code_bytes) << " -> " << fmt_kb(rep.after.total_code_bytes)
-       << " (" << fmt_signed_bytes(rep.delta.total_code_bytes) << ")"
+       << " | Named=" << fmt_kb(rep.before.total_named_symbol_bytes)
+       << " -> " << fmt_kb(rep.after.total_named_symbol_bytes)
+       << " (" << fmt_signed_bytes(rep.delta.total_named_symbol_bytes) << ")"
        << " | Mangled=" << fmt_kb(rep.before.total_mangled_name_bytes)
        << " -> " << fmt_kb(rep.after.total_mangled_name_bytes)
        << " (" << fmt_signed_bytes(rep.delta.total_mangled_name_bytes) << ")\n";
+    os << "  Code syms : " << fmt_int(rep.before.code_symbols) << " -> " << fmt_int(rep.after.code_symbols)
+       << " (" << (rep.delta.code_symbols >= 0 ? "+" : "") << rep.delta.code_symbols << ")"
+       << " | Exec=" << fmt_kb(rep.before.total_code_bytes)
+       << " -> " << fmt_kb(rep.after.total_code_bytes)
+       << " (" << fmt_signed_bytes(rep.delta.total_code_bytes) << ")"
+       << " | Unique=" << fmt_kb(rep.before.unique_code_bytes)
+       << " -> " << fmt_kb(rep.after.unique_code_bytes)
+       << " (" << fmt_signed_bytes(rep.delta.unique_code_bytes) << ")";
+    if (rep.before.code_alias_overlap_bytes > 0 || rep.after.code_alias_overlap_bytes > 0) {
+        os << " | Alias=" << fmt_kb(rep.before.code_alias_overlap_bytes)
+           << "(" << rep.before.code_alias_symbol_count << ")"
+           << " -> " << fmt_kb(rep.after.code_alias_overlap_bytes)
+           << "(" << rep.after.code_alias_symbol_count << ")"
+           << " (" << fmt_signed_bytes(rep.delta.code_alias_overlap_bytes) << ")";
+    }
+    if (rep.before.text_section_bytes > 0 || rep.after.text_section_bytes > 0) {
+        os << " | .text pad/unnamed=" << fmt_kb(rep.before.text_padding_or_unnamed_bytes)
+           << " -> " << fmt_kb(rep.after.text_padding_or_unnamed_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.text_padding_or_unnamed_bytes) << ")";
+    }
+    os << "\n";
+    os << "  Data syms : " << fmt_int(rep.before.data_symbols) << " -> " << fmt_int(rep.after.data_symbols)
+       << " (" << (rep.delta.data_symbols >= 0 ? "+" : "") << rep.delta.data_symbols << ")"
+       << " | Data=" << fmt_kb(rep.before.total_data_bytes)
+       << " -> " << fmt_kb(rep.after.total_data_bytes)
+       << " (" << fmt_signed_bytes(rep.delta.total_data_bytes) << ")"
+       << " | Unique=" << fmt_kb(rep.before.unique_data_bytes)
+       << " -> " << fmt_kb(rep.after.unique_data_bytes)
+       << " (" << fmt_signed_bytes(rep.delta.unique_data_bytes) << ")";
+    if (rep.before.data_alias_overlap_bytes > 0 || rep.after.data_alias_overlap_bytes > 0) {
+        os << " | Alias=" << fmt_kb(rep.before.data_alias_overlap_bytes)
+           << " -> " << fmt_kb(rep.after.data_alias_overlap_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.data_alias_overlap_bytes) << ")";
+    }
+    if (rep.before.data_section_bytes > 0 || rep.after.data_section_bytes > 0) {
+        os << " | DataSec pad/unnamed=" << fmt_kb(rep.before.data_padding_or_unnamed_bytes)
+           << " -> " << fmt_kb(rep.after.data_padding_or_unnamed_bytes)
+           << " (" << fmt_signed_bytes(rep.delta.data_padding_or_unnamed_bytes) << ")";
+    }
+    os << "\n";
 
     if (!rep.sections.empty()) {
         os << "\nELF Sections:\n";
         for (const auto& s : rep.sections) {
             char line[160];
-            std::snprintf(line, sizeof(line), "  %-12s %10s -> %10s  %10s",
+            std::snprintf(line, sizeof(line), "  %-18s %10s -> %10s  %10s",
                           s.section.c_str(), fmt_kb(s.before_bytes).c_str(),
                           fmt_kb(s.after_bytes).c_str(), fmt_signed_bytes(s.delta_bytes).c_str());
             os << line;
-            if (s.delta_pct) { char pb[32]; std::snprintf(pb, sizeof(pb), " (%+.1f%%)", *s.delta_pct); os << pb; }
+            if (s.delta_pct) { char pb[32]; std::snprintf(pb, sizeof(pb), " (%+6.1f%%)", *s.delta_pct); os << pb; }
+            else { os << "          "; }
+            if (s.before_unique_symbol_bytes.has_value() && s.after_unique_symbol_bytes.has_value()) {
+                os << "  [syms=" << fmt_kb(*s.before_unique_symbol_bytes)
+                   << "->" << fmt_kb(*s.after_unique_symbol_bytes)
+                   << " (" << fmt_signed_bytes(s.delta_unique_symbol_bytes.value_or(0)) << ")";
+                if (s.before_alias_overlap_bytes.value_or(0) > 0 ||
+                    s.after_alias_overlap_bytes.value_or(0) > 0) {
+                    os << ", alias=" << fmt_kb(s.before_alias_overlap_bytes.value_or(0))
+                       << "->" << fmt_kb(s.after_alias_overlap_bytes.value_or(0))
+                       << " (" << fmt_signed_bytes(s.delta_alias_overlap_bytes.value_or(0)) << ")";
+                }
+                os << ", pad/unnamed=" << fmt_kb(s.before_padding_or_unnamed_bytes.value_or(0))
+                   << "->" << fmt_kb(s.after_padding_or_unnamed_bytes.value_or(0))
+                   << " (" << fmt_signed_bytes(s.delta_padding_or_unnamed_bytes.value_or(0)) << ")]";
+            }
             os << "\n";
         }
     }
 
-    auto print_fams = [&](const char* heading, const std::vector<ElfFamilyDiff>& rows) {
+    auto print_code_fams = [&](const char* heading, const std::vector<ElfFamilyDiff>& rows) {
         if (rows.empty()) return;
         os << "\n" << heading << "\n";
         for (const auto& r : rows) {
@@ -221,8 +334,25 @@ std::string format_elf_diff_report(const ElfDiffReport& rep, bool markdown) {
             os << line;
         }
     };
-    print_fams("Top Grown Symbol Families (Code Bytes):", rep.grown_families);
-    print_fams("Top Shrunk Symbol Families (Code Bytes):", rep.shrunk_families);
+    auto print_data_fams = [&](const char* heading, const std::vector<ElfDataFamilyDiff>& rows) {
+        if (rows.empty()) return;
+        os << "\n" << heading << "\n";
+        for (const auto& r : rows) {
+            char line[256];
+            std::snprintf(line, sizeof(line), "  %10s  %4lld->%-4lldx  (%s -> %s)  %s\n",
+                          fmt_signed_bytes(r.delta_bytes).c_str(),
+                          static_cast<long long>(r.before_count),
+                          static_cast<long long>(r.after_count),
+                          fmt_kb(r.before_bytes).c_str(),
+                          fmt_kb(r.after_bytes).c_str(),
+                          r.short_family.c_str());
+            os << line;
+        }
+    };
+    print_code_fams("Top Grown Code Symbol Families (Executable Bytes):", rep.grown_families);
+    print_code_fams("Top Shrunk Code Symbol Families (Executable Bytes):", rep.shrunk_families);
+    print_data_fams("Top Grown Data Symbol Families (Data Bytes):", rep.grown_data_families);
+    print_data_fams("Top Shrunk Data Symbol Families (Data Bytes):", rep.shrunk_data_families);
 
     return os.str();
 }
@@ -232,6 +362,12 @@ std::string format_object_summary_report(const std::string& path, const ObjectSu
     os << "=== BSSan Object Inspection: " << path << " ===\n";
     os << "  .o size : " << fmt_kb(summary.obj_bytes) << " (" << fmt_int(summary.obj_bytes) << " B)\n";
     os << "  Symbols : " << fmt_int(summary.defined_symbols)
+       << " (code=" << fmt_int(summary.code_symbols)
+       << ", data=" << fmt_int(summary.data_symbols) << ")"
+       << " | Code=" << fmt_kb(summary.total_code_bytes)
+       << " (uniq=" << fmt_kb(summary.unique_code_bytes) << ")"
+       << " | Data=" << fmt_kb(summary.total_data_bytes)
+       << " | Named=" << fmt_kb(summary.total_named_symbol_bytes)
        << " | Mangled=" << fmt_kb(summary.total_mangled_name_bytes)
        << " | MaxSym=" << fmt_int(summary.max_mangled_name_len) << "B\n";
     if (!summary.sections.empty()) {
@@ -242,7 +378,7 @@ std::string format_object_summary_report(const std::string& path, const ObjectSu
         os << "\n";
     }
     if (!summary.top_code_symbol_families.empty()) {
-        os << "\nTop Code Symbol Families:\n";
+        os << "\nTop Code Symbol Families (Executable Bytes):\n";
         const std::size_t n = std::min<std::size_t>(12, summary.top_code_symbol_families.size());
         for (std::size_t i = 0; i < n; ++i) {
             const auto& f = summary.top_code_symbol_families[i];
@@ -251,6 +387,20 @@ std::string format_object_summary_report(const std::string& path, const ObjectSu
                           fmt_kb(f.total_code_bytes).c_str(),
                           static_cast<long long>(f.count),
                           fmt_kb(f.avg_code_bytes).c_str(),
+                          f.family.c_str());
+            os << line;
+        }
+    }
+    if (!summary.top_data_symbol_families.empty()) {
+        os << "\nTop Data Symbol Families (Data Bytes):\n";
+        const std::size_t n = std::min<std::size_t>(12, summary.top_data_symbol_families.size());
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& f = summary.top_data_symbol_families[i];
+            char line[256];
+            std::snprintf(line, sizeof(line), "  %10s  %5lldx  avg=%8s  %s\n",
+                          fmt_kb(f.total_data_bytes).c_str(),
+                          static_cast<long long>(f.count),
+                          fmt_kb(f.avg_data_bytes).c_str(),
                           f.family.c_str());
             os << line;
         }

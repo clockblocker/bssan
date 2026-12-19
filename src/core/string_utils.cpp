@@ -155,4 +155,29 @@ std::string fmt_signed_bytes(int64_t delta) {
     return buf;
 }
 
+std::string bucket_elf_section_name(std::string_view name) {
+    auto has_prefix = [&](std::string_view p) {
+        return name == p || (name.size() > p.size() && name.starts_with(p) && name[p.size()] == '.');
+    };
+    if (has_prefix(".text")) return ".text";
+    if (has_prefix(".rodata")) return ".rodata";
+    if (has_prefix(".data.rel.ro")) return ".data.rel.ro";
+    if (has_prefix(".data")) return ".data";
+    if (has_prefix(".bss")) return ".bss";
+    if (has_prefix(".tdata")) return ".tdata";
+    if (has_prefix(".tbss")) return ".tbss";
+    if (name.starts_with(".debug") || name.starts_with(".zdebug")) return ".debug";
+    if (has_prefix(".gcc_except_table")) return ".gcc_except_table";
+    if (has_prefix(".plt")) return ".plt";
+    if (name == ".strtab" || name == ".symtab" || name == ".eh_frame" ||
+        name == ".eh_frame_hdr" || name == ".rela.dyn" || name == ".rel.dyn" ||
+        name == ".rela.plt" || name == ".rel.plt" || name == ".dynstr" ||
+        name == ".dynsym" || name == ".got" || name == ".got.plt" ||
+        name == ".init" || name == ".fini" || name == ".init_array" ||
+        name == ".fini_array") {
+        return std::string(name);
+    }
+    return {};
+}
+
 }  // namespace bssan

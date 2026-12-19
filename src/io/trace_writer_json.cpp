@@ -58,12 +58,21 @@ struct WireObjectSummary {
     rfl::Omittable<int64_t> obj_bytes;
     rfl::Omittable<std::map<std::string, int64_t>> sections;
     rfl::Omittable<int64_t> defined_symbols;
+    rfl::Omittable<int64_t> code_symbols;
+    rfl::Omittable<int64_t> data_symbols;
+    rfl::Omittable<int64_t> total_code_bytes;
+    rfl::Omittable<int64_t> unique_code_bytes;
+    rfl::Omittable<int64_t> code_alias_overlap_bytes;
+    rfl::Omittable<int64_t> total_data_bytes;
+    rfl::Omittable<int64_t> total_named_symbol_bytes;
+    rfl::Omittable<int64_t> text_padding_or_unnamed_bytes;
     rfl::Omittable<int64_t> total_mangled_name_bytes;
     rfl::Omittable<int64_t> max_mangled_name_len;
     rfl::Omittable<std::string> longest_mangled_symbol;
     rfl::Omittable<std::vector<ObjectTopSymbol>> top_symbols;
     rfl::Omittable<std::vector<QuadraticSymbolFamily>> top_quadratic_symbol_families;
     rfl::Omittable<std::vector<CodeSymbolFamily>> top_code_symbol_families;
+    rfl::Omittable<std::vector<DataSymbolFamily>> top_data_symbol_families;
 };
 
 struct WireTraceAnalysis {
@@ -218,12 +227,23 @@ WireObjectSummary to_wire_obj(const ObjectSummary& o) {
     w.obj_bytes = o.obj_bytes;
     w.sections = o.sections;
     w.defined_symbols = o.defined_symbols;
+    w.code_symbols = o.code_symbols;
+    w.data_symbols = o.data_symbols;
+    w.total_code_bytes = o.total_code_bytes;
+    w.unique_code_bytes = o.unique_code_bytes;
+    w.code_alias_overlap_bytes = o.code_alias_overlap_bytes;
+    w.total_data_bytes = o.total_data_bytes;
+    w.total_named_symbol_bytes = o.total_named_symbol_bytes;
+    w.text_padding_or_unnamed_bytes = o.text_padding_or_unnamed_bytes;
     w.total_mangled_name_bytes = o.total_mangled_name_bytes;
     w.max_mangled_name_len = o.max_mangled_name_len;
     w.longest_mangled_symbol = o.longest_mangled_symbol;
     w.top_symbols = o.top_symbols;
     w.top_quadratic_symbol_families = o.top_quadratic_symbol_families;
     w.top_code_symbol_families = o.top_code_symbol_families;
+    if (!o.top_data_symbol_families.empty()) {
+        w.top_data_symbol_families = o.top_data_symbol_families;
+    }
     return w;
 }
 

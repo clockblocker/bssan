@@ -37,4 +37,9 @@ std::string fmt_mb(int64_t bytes);
 std::string fmt_ms(double ms);
 std::string fmt_signed_bytes(int64_t delta);
 
+// Normalize ELF section names into tracked summary buckets (e.g. ".text.foo" -> ".text",
+// ".data.rel.ro.local" -> ".data.rel.ro", ".rela.dyn" -> ".rela.dyn"). Returns empty string
+// for untracked sections.
+std::string bucket_elf_section_name(std::string_view name);
+
 }  // namespace bssan
