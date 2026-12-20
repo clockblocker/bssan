@@ -3,4 +3,4 @@
 # Refresh via scripts/pin_reflectcpp_ssotmaxx.sh when origin/ssotmaxx advances.
 BSSAN_REFLECTCPP_GIT_URL=https://github.com/clockblocker/reflect-cpp.git
 BSSAN_REFLECTCPP_BRANCH=ssotmaxx
-BSSAN_REFLECTCPP_PINNED_SHA=ca08cd1af8f2fd2c486c4ba648887396ab5d06e5
+BSSAN_REFLECTCPP_PINNED_SHA=0983c2c22e98f16a7fd265495d04b42f5e76fbd8
